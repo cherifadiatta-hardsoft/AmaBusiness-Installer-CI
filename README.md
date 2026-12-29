@@ -7,7 +7,7 @@ It is kept separate from the private AmaBusiness application repository. It does
 ## Scope
 
 - Rust crate: `environment-check`
-- Read-only Windows host inventory through a fixed PowerShell/CIM script
+- Read-only Windows host inventory through a fixed PowerShell/CIM script, including workstation/server and process-architecture distinction
 - Parser and Windows installer target-policy unit tests
 - GitHub Actions validation on Linux, Windows Server, and macOS runners
 
@@ -27,7 +27,7 @@ The workflow tests:
 - Windows Server 2022 and 2025
 - macOS 15 and 26 on Apple Silicon and Intel
 
-On Windows runners, an integration test executes the read-only PowerShell/CIM adapter and checks the resulting host report. Windows Server is not Windows 11 Desktop.
+On Windows runners, an integration test executes the read-only PowerShell/CIM adapter and checks the resulting host report. Target-policy tests require workstation product type, Windows build 22000 or newer, x64 OS and x64 process. Windows Server is not Windows 11 Desktop.
 
 ## Important validation limits
 
