@@ -1,0 +1,88 @@
+name: Installer environment-check CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'environment-check/**'
+      - '.github/workflows/installer-environment-check.yml'
+      - 'README.md'
+  pull_request:
+    paths:
+      - 'environment-check/**'
+      - '.github/workflows/installer-environment-check.yml'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-26.04
+          - windows-2022
+          - windows-2025
+          - macos-15
+          - macos-26
+          - macos-15-intel
+          - macos-26-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Capture runner and toolchain metadata
+        shell: bash
+        run: |
+          {
+            echo "runner_label=${{ matrix.os }}"
+            echo "runner_os=${{ runner.os }}"
+            echo "runner_arch=${{ runner.arch }}"
+            echo "rustc=$(rustc --version)"
+            echo "cargo=$(cargo --version)"
+            echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            uname -a
+          } | tee runner-metadata.txt
+
+      - name: Run environment-check tests
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --manifest-path environment-check/Cargo.toml --locked -- --nocapture 2>&1 | tee test-output.log
+
+      - name: Write job summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Installer environment-check"
+            echo "- Runner label: `${{ matrix.os }}`"
+            echo "- Runner OS: ${{ runner.os }}"
+            echo "- Runner architecture: ${{ runner.arch }}"
+            echo "- Rust toolchain: 1.100.1"
+            echo "- Job result: **${{ job.status }}**"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-environment-check-${{ matrix.os }}
+          path: |
+            runner-metadata.txt
+            test-output.log
+          if-no-files-found: warn
+          retention-days: 14
