@@ -69,7 +69,7 @@ jobs:
         run: |
           {
             echo "### Installer environment-check"
-            echo "- Runner label: `${{ matrix.os }}`"
+            echo "- Runner label: ${{ matrix.os }}"
             echo "- Runner OS: ${{ runner.os }}"
             echo "- Runner architecture: ${{ runner.arch }}"
             echo "- Rust toolchain: 1.100.1"
