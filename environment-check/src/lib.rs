@@ -20,6 +20,8 @@ pub struct EnvironmentReport {
     pub os_caption: String,
     pub os_version: String,
     pub os_build: u32,
+    /// Win32_OperatingSystem.ProductType: 1 = workstation, 2 = domain controller, 3 = server.
+    pub os_product_type: u32,
     pub os_architecture: String,
     pub process_architecture: String,
     pub total_memory_bytes: u64,
@@ -38,7 +40,7 @@ impl EnvironmentReport {
                 || self.process_architecture.eq_ignore_ascii_case("AMD64"))
     }
     pub fn meets_windows_installer_v1_target(&self) -> bool {
-        self.is_windows_11_or_newer() && self.is_x64()
+        self.os_product_type == 1 && self.is_windows_11_or_newer() && self.is_x64()
     }
 }
 
@@ -71,8 +73,9 @@ $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administ
 Write-Output ("OS_CAPTION|{0}" -f $os.Caption)
 Write-Output ("OS_VERSION|{0}" -f $os.Version)
 Write-Output ("OS_BUILD|{0}" -f $os.BuildNumber)
+Write-Output ("OS_PRODUCT_TYPE|{0}" -f $os.ProductType)
 Write-Output ("OS_ARCH|{0}" -f $os.OSArchitecture)
-Write-Output ("PROCESS_ARCH|{0}" -f [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)
+Write-Output ("PROCESS_ARCH|{0}" -f [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture)
 Write-Output ("MEMORY_BYTES|{0}" -f $computer.TotalPhysicalMemory)
 Write-Output ("SYSTEM_DRIVE|{0}" -f $drive)
 Write-Output ("DISK_FREE_BYTES|{0}" -f $disk.FreeSpace)
@@ -128,8 +131,8 @@ fn diagnostic_excerpt(value: &str) -> String {
 }
 
 pub fn parse_diagnostic_output(input: &str) -> Result<EnvironmentReport, DiagnosticError> {
-    let (mut caption, mut version, mut build, mut os_arch, mut process_arch) =
-        (None, None, None, None, None);
+    let (mut caption, mut version, mut build, mut product_type, mut os_arch, mut process_arch) =
+        (None, None, None, None, None, None);
     let (mut memory, mut drive, mut free, mut admin) = (None, None, None, None);
     let mut services = Vec::new();
     let mut installations = Vec::new();
@@ -140,6 +143,7 @@ pub fn parse_diagnostic_output(input: &str) -> Result<EnvironmentReport, Diagnos
             ["OS_CAPTION", v] => caption = Some((*v).to_owned()),
             ["OS_VERSION", v] => version = Some((*v).to_owned()),
             ["OS_BUILD", v] => build = Some(v.parse::<u32>().map_err(|_| DiagnosticError::InvalidOutput(format!("OS_BUILD: {v}")))?),
+            ["OS_PRODUCT_TYPE", v] => product_type = Some(number(v, "OS_PRODUCT_TYPE")? as u32),
             ["OS_ARCH", v] => os_arch = Some((*v).to_owned()),
             ["PROCESS_ARCH", v] => process_arch = Some((*v).to_owned()),
             ["MEMORY_BYTES", v] => memory = Some(number(v, "MEMORY_BYTES")?),
@@ -159,6 +163,7 @@ pub fn parse_diagnostic_output(input: &str) -> Result<EnvironmentReport, Diagnos
         os_caption: caption.ok_or(DiagnosticError::MissingField("OS_CAPTION"))?,
         os_version: version.ok_or(DiagnosticError::MissingField("OS_VERSION"))?,
         os_build: build.ok_or(DiagnosticError::MissingField("OS_BUILD"))?,
+        os_product_type: product_type.ok_or(DiagnosticError::MissingField("OS_PRODUCT_TYPE"))?,
         os_architecture: os_arch.ok_or(DiagnosticError::MissingField("OS_ARCH"))?,
         process_architecture: process_arch.ok_or(DiagnosticError::MissingField("PROCESS_ARCH"))?,
         total_memory_bytes: memory.ok_or(DiagnosticError::MissingField("MEMORY_BYTES"))?,
@@ -181,6 +186,7 @@ mod tests {
         "OS_CAPTION|Windows 11 Pro\n",
         "OS_VERSION|10.0.22631\n",
         "OS_BUILD|22631\n",
+        "OS_PRODUCT_TYPE|1\n",
         "OS_ARCH|64-bit\n",
         "PROCESS_ARCH|X64\n",
         "MEMORY_BYTES|17179869184\n",
@@ -210,6 +216,18 @@ mod tests {
     }
 
     #[test]
+    fn server_editions_and_non_x64_processes_are_rejected() {
+        let server = parse_diagnostic_output(&SAMPLE.replace("OS_PRODUCT_TYPE|1", "OS_PRODUCT_TYPE|3")).unwrap();
+        assert!(!server.meets_windows_installer_v1_target());
+
+        let arm = parse_diagnostic_output(&SAMPLE.replace("PROCESS_ARCH|X64", "PROCESS_ARCH|Arm64")).unwrap();
+        assert!(!arm.meets_windows_installer_v1_target());
+
+        let x86_process = parse_diagnostic_output(&SAMPLE.replace("PROCESS_ARCH|X64", "PROCESS_ARCH|X86")).unwrap();
+        assert!(!x86_process.meets_windows_installer_v1_target());
+    }
+
+    #[test]
     fn postgres_is_optional() {
         let clean = SAMPLE.lines().filter(|l| !l.starts_with("PG_")).collect::<Vec<_>>().join("\n");
         let r = parse_diagnostic_output(&clean).unwrap();
@@ -220,6 +238,7 @@ mod tests {
     #[test]
     fn malformed_and_incomplete_reports_are_rejected() {
         assert!(parse_diagnostic_output("OS_CAPTION|Windows").is_err());
+        assert!(parse_diagnostic_output(&SAMPLE.replace("OS_PRODUCT_TYPE|1\n", "")).is_err());
         assert!(parse_diagnostic_output(&SAMPLE.replace("22631", "unknown")).is_err());
     }
 }
@@ -238,6 +257,7 @@ mod windows_host_integration_tests {
         assert!(!report.os_caption.trim().is_empty());
         assert!(!report.os_version.trim().is_empty());
         assert!(report.os_build > 0);
+        assert!([1, 2, 3].contains(&report.os_product_type));
         assert!(!report.os_architecture.trim().is_empty());
         assert!(!report.process_architecture.trim().is_empty());
         assert!(report.total_memory_bytes > 0);
