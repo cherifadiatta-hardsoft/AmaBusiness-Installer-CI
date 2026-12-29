@@ -15,7 +15,7 @@ The crate does not install, configure, start, stop, or remove anything. It does 
 
 ## Host dependency
 
-On Windows, `inspect_windows()` invokes a fixed, embedded, read-only PowerShell diagnostic script. No user-provided text is interpolated and no downloaded script is executed. PowerShell and CIM availability are prerequisites for this first adapter.
+On Windows, `inspect_windows()` invokes a fixed, embedded, read-only PowerShell diagnostic script. No user-provided text is interpolated and no downloaded script is executed. PowerShell and CIM availability are prerequisites for this first adapter. If PowerShell exits unsuccessfully, the diagnostic error preserves its exit code and bounded excerpts of standard output and standard error; the embedded script also reports caught PowerShell exceptions to standard error.
 
 On macOS/Linux, the crate compiles and parser/policy tests run, but `inspect_windows()` returns `UnsupportedHost`.
 
