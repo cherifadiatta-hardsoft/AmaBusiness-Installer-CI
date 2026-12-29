@@ -1,0 +1,12 @@
+[package]
+name = "amabusiness-environment-check"
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+name = "amabusiness_environment_check"
+path = "src/lib.rs"
+
+[dependencies]
