@@ -60,6 +60,7 @@ impl std::error::Error for DiagnosticError {}
 
 const SCRIPT: &str = r##"
 $ErrorActionPreference = 'Stop'
+try {
 $os = Get-CimInstance Win32_OperatingSystem
 $computer = Get-CimInstance Win32_ComputerSystem
 $drive = $env:SystemDrive
@@ -91,6 +92,10 @@ foreach ($root in $roots) {
 }
 $psql = Get-Command psql.exe -ErrorAction SilentlyContinue
 if ($psql) { Write-Output ("PG_INSTALL|path||{0}" -f $psql.Source) }
+} catch {
+  [Console]::Error.WriteLine(($_ | Out-String))
+  exit 1
+}
 "##;
 
 pub fn inspect_windows() -> Result<EnvironmentReport, DiagnosticError> {
@@ -99,13 +104,26 @@ pub fn inspect_windows() -> Result<EnvironmentReport, DiagnosticError> {
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", SCRIPT])
         .output()
         .map_err(|e| DiagnosticError::PowerShellUnavailable(e.to_string()))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
     if !output.status.success() {
-        return Err(DiagnosticError::PowerShellFailed(
-            String::from_utf8_lossy(&output.stderr).trim().to_owned()));
+        return Err(DiagnosticError::PowerShellFailed(format!(
+            "exit_code={:?}; stdout={}; stderr={}",
+            output.status.code(),
+            diagnostic_excerpt(&stdout),
+            diagnostic_excerpt(&stderr),
+        )));
     }
-    let stdout = String::from_utf8(output.stdout)
-        .map_err(|e| DiagnosticError::InvalidOutput(e.to_string()))?;
     parse_diagnostic_output(&stdout)
+}
+
+fn diagnostic_excerpt(value: &str) -> String {
+    const MAX_CHARS: usize = 2_000;
+    let mut excerpt: String = value.chars().take(MAX_CHARS).collect();
+    if value.chars().count() > MAX_CHARS {
+        excerpt.push_str("…[truncated]");
+    }
+    excerpt
 }
 
 pub fn parse_diagnostic_output(input: &str) -> Result<EnvironmentReport, DiagnosticError> {
