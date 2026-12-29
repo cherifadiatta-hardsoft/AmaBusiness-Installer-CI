@@ -4,8 +4,8 @@ Read-only Windows diagnostics used before installation.
 
 ## Collected facts
 
-- Windows caption, version, build and OS architecture via CIM.
-- Process architecture, physical memory and system-drive free space.
+- Windows caption, version, build, product type (workstation/server) and OS architecture via CIM.
+- Actual PowerShell process architecture, physical memory and system-drive free space.
 - Current administrator membership.
 - PostgreSQL Windows services.
 - PostgreSQL entries in both 64-bit and 32-bit uninstall registry views.
@@ -30,11 +30,12 @@ cargo test --manifest-path environment-check/Cargo.toml --locked
 - PostgreSQL discovery is inventory only; it does not establish server connectivity, validate credentials, inspect data directories or decide compatibility.
 - Disk space is measured on the Windows system drive, not a future user-selected installation volume.
 - No minimum RAM or disk threshold is enforced until product requirements are formally set.
+- Windows Installer v1 accepts only workstation product type (`Win32_OperatingSystem.ProductType = 1`), build 22000 or newer, 64-bit OS and an x64 process. Windows Server product types 2/3 and non-x64 processes are rejected.
 - The PowerShell diagnostic requires execution and verification on Windows 11 before production readiness.
 
 ## CI validation scope
 
-The GitHub Actions matrix covers Ubuntu 22.04/24.04/26.04, Windows Server 2022/2025, and macOS 15/26 on Intel and Apple Silicon. The four parser/policy unit tests run on every matrix entry.
+The GitHub Actions matrix covers Ubuntu 22.04/24.04/26.04, Windows Server 2022/2025, and macOS 15/26 on Intel and Apple Silicon. The parser/policy unit tests run on every matrix entry, including explicit rejection tests for Windows Server product types and non-x64 process architectures.
 
 On Windows runners, an additional integration test calls `inspect_windows()` and checks that the read-only PowerShell/CIM report contains coherent host facts. These are Windows Server runners; they do **not** constitute validation on Windows 11 Desktop.
 
