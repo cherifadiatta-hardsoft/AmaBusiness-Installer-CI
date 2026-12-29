@@ -92,6 +92,7 @@ foreach ($root in $roots) {
 }
 $psql = Get-Command psql.exe -ErrorAction SilentlyContinue
 if ($psql) { Write-Output ("PG_INSTALL|path||{0}" -f $psql.Source) }
+exit 0
 } catch {
   [Console]::Error.WriteLine(($_ | Out-String))
   exit 1
